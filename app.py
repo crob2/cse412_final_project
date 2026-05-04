@@ -193,9 +193,9 @@ def get_tracks(album):
         if(genres_list[-1] == g):
             genres += g
         else:
-            flash("Error adding release", "error")
-            return render_template("add.html")
-    return render_template("add.html")
+            genres += f"{g}, "
+    
+    return tracks, genres
 
 @app.route("/release/<int:release_id>/delete", methods=["GET", "POST"])
 def delete(release_id):
@@ -262,6 +262,122 @@ def edit(release_id):
             return redirect(url_for("home"))
     return render_template("edit.html", release = release)
 
+@app.route("/release/<int:release_id>/track/add", methods=["GET", "POST"])
+def add_track(release_id):
+    release = db.get_releases_by_id().get(release_id)
+    if release is None:
+        flash("Release was not found", "error")
+        return redirect(url_for("home"))
+    
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        t_num = request.form.get("t_num", "")
+        duration = request.form.get("duration", "")
+        genre = request.form.get("genre", "").strip()
+        features = request.form.get("features", "").strip()
+        
+        if not title or not t_num or not duration or not genre:
+            flash("All required fields must be filled out", "error")
+            return render_template("add_track.html", release=release)
+        
+        r_title = release["title"]
+        r_contributors = release["contributors"]
+
+        good_insert = db.insert(
+            "track",
+            f"'{title}', '{r_title}', '{r_contributors}', {t_num}, {duration}, '{genre}', '{features}'"
+        )
+        
+        if good_insert:
+            flash(f"Track '{title}' added to {r_title}!", "success")
+            return redirect(url_for("release_detail", release_id=release_id))
+        else:
+            flash("Error adding track", "error")
+            return render_template("add_track.html", release=release)
+    return render_template("add_track.html", release=release)
+
+@app.route("/release/<int:release_id>/track/<t_track>/delete", methods=["GET", "POST"])
+def delete_track(release_id, t_track):
+    release = db.get_releases_by_id().get(release_id)
+    if release is None:
+        flash("Release was not found.", "error")
+        return redirect(url_for("home"))
+    
+    #find a specific track
+    track = None
+    for t in release["tracks"]:
+        if t["title"] == t_track:
+            track = t
+            break
+        
+    if track is None:
+        flash("Track not found.", "error")
+        return redirect(url_for("release_detail", release_id=release_id))
+
+    if request.method == "POST":
+        r_title = release["title"]
+        r_contributors = release["contributors"]
+        try:
+            db._cur.execute(
+                f"DELETE FROM track WHERE title = '{t_track}' AND r_title = '{r_title}' AND r_contributors= '{r_contributors}'"
+            )
+            db._conn.commit()
+            flash(f"Track '{t_track}' was deleted.", "success")
+            return redirect(url_for("release_detail", release_id=release_id))
+        except Exception as e:
+            db._conn.rollback()
+            print(f"Delete track ERROR: {e}")
+            flash("Error deleting the track", "error")
+            return redirect(url_for("release_detail", release_id=release_id))
+    return render_template("delete_track.html", release=release, track=track)
+
+@app.route("/release/<int:release_id>/track/<t_track>/edit", methods=["GET", "POST"]) 
+def edit_track(release_id, t_track):
+    release = db.get_releases_by_id().get(release_id)
+    if release is None:
+        flash("Release was not found.", "error")
+        return redirect(url_for("home")) 
+    
+    #find a specific track
+    track = None
+    for t in release["tracks"]:
+        if t["title"] == t_track:
+            track = t
+            break        
+    
+    if track is None:
+        flash("Track not found.", "error")
+        return redirect(url_for("release_detail", release_id=release_id))
+    
+    if request.method == "POST":
+        org_title = track["title"]
+        r_title = release["title"]
+        r_contributors = release["contributors"]
+        
+        title = request.form.get("title", "").strip()
+        t_num = request.form.get("t_num", "")
+        duration = request.form.get("duration", "")
+        genre = request.form.get("genre", "").strip()
+        features = request.form.get("features", "").strip()
+        
+        if not title or not t_num or not duration or not genre:
+            flash("All required fields must be filled out", "error")
+            return render_template("edit_track.html", release=release, track=track)
+
+        try:
+            db._cur.execute(
+                f"UPDATE track SET title = '{title}', t_num = {t_num}, duration = {duration}, genre= '{genre}', features = '{features}' "
+                f"WHERE title = '{org_title}' AND r_title = '{r_title}' AND r_contributors = '{r_contributors}'"
+            )
+            db._conn.commit()
+            flash(f"Track '{title}' was updated", "success")
+            return redirect(url_for("release_detail", release_id=release_id))
+        except Exception as e:
+            db._conn.rollback()
+            print(f"Update track ERROR: {e}")
+            flash("Error updating the track", "error")
+            return redirect(url_for("release_detail", release_id=release_id))
+    return render_template("edit_track.html", release=release, track=track)
 
 @app.route("/release/<int:release_id>/add_to_collection", methods=["POST"])
 def add_to_collection(release_id):
